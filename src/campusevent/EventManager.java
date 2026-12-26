@@ -27,4 +27,18 @@ public class EventManager {
         Event event = findEventById(eventId);
         return event != null && events.remove(event);
     }
+
+    public List<Event> search(String keyword) {
+        List<Event> found = new ArrayList<>();
+        for (Event e : events) {
+            if (e.getTitle().toLowerCase().contains(keyword.toLowerCase())) found.add(e);
+        }
+        return found;
+    }
+
+    public List<Event> sortedByDate() {
+        List<Event> copy = new ArrayList<>(events);
+        copy.sort((a, b) -> a.getDate().compareTo(b.getDate()));
+        return copy;
+    }
 }
