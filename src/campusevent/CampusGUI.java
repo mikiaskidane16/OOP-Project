@@ -36,6 +36,8 @@ public class CampusGUI {
     };
     private final JTable table = new JTable(model);
 
+    private static final java.awt.Color BLUE = new java.awt.Color(30, 77, 140);
+
     private interface Action { String run() throws Exception; }
 
     public static void main(String[] args) {
@@ -65,6 +67,13 @@ public class CampusGUI {
 
         fields.setBorder(BorderFactory.createEmptyBorder(10, 10, 0, 10));
         JPanel top = new JPanel(new BorderLayout());
+        JLabel header = new JLabel("Campus Event Management System", SwingConstants.CENTER);
+        header.setOpaque(true);
+        header.setBackground(BLUE);
+        header.setForeground(java.awt.Color.WHITE);
+        header.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 22));
+        header.setBorder(BorderFactory.createEmptyBorder(14, 10, 14, 10));
+        top.add(header, BorderLayout.NORTH);
         top.add(fields, BorderLayout.CENTER);
         top.add(buttons, BorderLayout.SOUTH);
 
@@ -77,7 +86,10 @@ public class CampusGUI {
         button(searchBar, "Search", () -> events.search(search.getText().trim()).size() + " event(s) found.");
         button(searchBar, "Show All", () -> { search.setText(""); return "Showing all events."; });
 
-        table.setRowHeight(24);
+        table.setRowHeight(28);
+        table.setSelectionBackground(new java.awt.Color(200, 222, 255));
+        table.setSelectionForeground(java.awt.Color.BLACK);
+        table.getTableHeader().setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
         table.getSelectionModel().setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getSelectionModel().addListSelectionListener(change -> {
             int row = table.getSelectedRow();
@@ -116,6 +128,14 @@ public class CampusGUI {
                 JOptionPane.showMessageDialog(frame, e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
             }
         });
+        b.setUI(new javax.swing.plaf.basic.BasicButtonUI());
+        b.setBackground(BLUE);
+        b.setForeground(java.awt.Color.WHITE);
+        b.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 13));
+        b.setOpaque(true);
+        b.setBorderPainted(false);
+        b.setFocusPainted(false);
+        b.setBorder(BorderFactory.createEmptyBorder(8, 16, 8, 16));
         panel.add(b);
     }
 
