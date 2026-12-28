@@ -93,4 +93,12 @@ public class AttendanceManager {
         System.out.println("Total Present: " + attendees.size() + " | Registered Seats: "
                 + event.getRegisteredCount() + "/" + event.getMaxCapacity());
     }
+
+    /** Checks in a student who registered through RegistrationManager. */
+    public boolean checkIn(Event event, String studentId) {
+        Registration r = event.findRegistration(studentId);
+        if (r == null || r.hasAttended()) return false;
+        r.checkIn();
+        return true;
+    }
 }

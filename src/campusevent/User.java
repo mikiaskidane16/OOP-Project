@@ -23,4 +23,11 @@ public abstract class User {
     }
 
     public void setEmail(String email) { this.email = email == null ? "" : email; }
+
+    public static boolean isValidEmail(String email) {
+        return email != null && email.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
+    }
+
+    @Override
+    public String toString() { return id + " | " + name + " (" + email + ")"; }
 }
