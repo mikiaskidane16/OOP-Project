@@ -31,6 +31,7 @@ public class MainFrame extends JFrame {
             side.add(Ui.button("Registrations", () -> new AdminPages(this, data, user).allRegistrations()));
             side.add(Ui.button("Reports", () -> new AdminPages(this, data, user).reports()));
         }
+        side.add(Ui.button("Transactions", () -> new AdminPages(this, data, user).transactions()));
         side.add(Ui.button("Notifications", () -> new AccountPages(this, data, user).notifications()));
         side.add(Ui.button("Profile", () -> new AccountPages(this, data, user).profile()));
         side.add(Ui.button("Change Password", () -> new AccountPages(this, data, user).changePassword()));
@@ -136,8 +137,8 @@ public class MainFrame extends JFrame {
         boolean manage = mode.equals("Manage Events");
         boolean mine = mode.equals("My Registrations");
         DefaultTableModel model = new DefaultTableModel(
-                new String[]{"ID", "Title", "Category", "Date", "Location", "Seats", "Status", "Image"}, 0) {
-            @Override public Class<?> getColumnClass(int c) { return c == 7 ? Icon.class : Object.class; }
+                new String[]{"ID", "Title", "Category", "Date", "Location", "Seats", "Price", "Status", "Image"}, 0) {
+            @Override public Class<?> getColumnClass(int c) { return c == 8 ? Icon.class : Object.class; }
             @Override public boolean isCellEditable(int r, int c) { return false; }
         };
         JTable table = new JTable(model);
@@ -149,13 +150,12 @@ public class MainFrame extends JFrame {
         Runnable fill = () -> {
             model.setRowCount(0);
             for (Event e : data.events) {
-                if (mine && !e.registrations.containsKey(user.getId())) continue;
+                if (mine && !e.registrations.containsKey(user.getId()) && !e.waitlist.contains(user.getId())) continue;
                 if (user instanceof Organizer && manage && !e.organizerId.equals(user.getId())) continue;
                 if (!e.title.toLowerCase().contains(search.getText().trim().toLowerCase())) continue;
                 if (filter.getSelectedIndex() > 0 && !e.category.equals(filter.getSelectedItem())) continue;
                 model.addRow(new Object[]{e.id, e.title, e.category, e.date, e.location, e.seats(),
-                        e.registrations.containsKey(user.getId()) ? "Registered"
-                                : e.registrations.size() >= e.capacity ? "Full" : "Open",
+                        e.price == 0 ? "Free" : e.price + " birr", status(e),
                         Ui.picture(e.category, 40, 22)});
             }
         };
@@ -190,19 +190,15 @@ public class MainFrame extends JFrame {
             actions.add(Ui.button("Cancel Registration", () -> {
                 Event e = selected(table);
                 if (Ui.confirm(this, "Cancel your place at " + e.title + "?")) {
-                    e.registrations.remove(user.getId());
-                    data.save();
+                    data.cancel(e, user.getId());
                     fill.run();
                 }
             }));
         } else if (user instanceof Student) {
             actions.add(Ui.button("Register", () -> {
                 Event e = selected(table);
-                if (Ui.confirm(this, "Register for " + e.title + "?")) {
-                    data.register(e, user);
-                    fill.run();
-                    JOptionPane.showMessageDialog(this, "You are registered!");
-                }
+                join(e);
+                fill.run();
             }));
         }
         show(mode, body, actions);
@@ -221,34 +217,76 @@ public class MainFrame extends JFrame {
         JTextField capacity = new JTextField(old == null ? "" : "" + old.capacity);
         JTextField time = new JTextField(old == null ? "09:00" : old.time);
         JTextField about = new JTextField(old == null ? "" : old.description);
+        JTextField price = new JTextField(old == null ? "0" : "" + old.price);
+        JTextField fee = new JTextField(old == null ? "0" : "" + old.priorityFee);
         JComboBox<String> category = new JComboBox<>(CATEGORIES);
         if (old != null) category.setSelectedItem(old.category);
         Object[] fields = {"Title", title, "Category", category, "Date (YYYY-MM-DD)", date,
                 "Time (HH:MM)", time,
-                "Location", location, "Capacity", capacity, "Description", about};
+                "Location", location, "Capacity", capacity, "Description", about,
+                "Price in birr (0 = free)", price, "Priority fee in birr", fee};
         if (JOptionPane.showConfirmDialog(this, fields, "Event",
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+            data.checkPrice(old, price.getText().trim(), fee.getText().trim());
             data.saveEvent(old, title.getText().trim(), (String) category.getSelectedItem(),
                     date.getText().trim(), location.getText().trim(), capacity.getText().trim(), time.getText().trim(), about.getText().trim(), user);
+            Event saved = old != null ? old : data.events.get(data.events.size() - 1);
+            data.setPrice(saved, price.getText().trim(), fee.getText().trim());
         }
     }
 
 
     private void details(Event e) throws Exception {
         User host = data.findUser(e.organizerId);
-        boolean joined = e.registrations.containsKey(user.getId());
+        boolean joined = e.registrations.containsKey(user.getId())
+                && !Event.PENDING.equals(e.registrations.get(user.getId()));
         String text = e.title + "\n" + e.description + "\n\nCategory: " + e.category
                 + "\nDate: " + e.date + " at " + e.time + "\nLocation: " + e.location
                 + "\nOrganizer: " + (host == null ? "-" : host.getName())
                 + "\nMaximum: " + e.capacity + "\nAvailable seats: " + (e.capacity - e.registrations.size())
-                + (joined ? "\nRegistered on " + e.registrations.get(user.getId()) : "\nNot registered");
+                + "\nPrice: " + (e.price == 0 ? "Free" : e.price + " birr (priority fee " + e.priorityFee + ")")
+                + "\nStatus: " + status(e);
         Object[] choices = user instanceof Student && !joined
                 ? new Object[]{"Register for Event", "Close"} : new Object[]{"Close"};
         int picked = JOptionPane.showOptionDialog(this, text, "Event Details", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, Ui.picture(e.category, 120, 80), choices, "Close");
-        if (picked == 0 && choices.length == 2 && Ui.confirm(this, "Confirm registration?")) {
+        if (picked == 0 && choices.length == 2) join(e);
+    }
+
+    private String status(Event e) {
+        String id = user.getId();
+        if (Event.PENDING.equals(e.registrations.get(id))) return "Pay to confirm";
+        if (e.registrations.containsKey(id)) return "Registered";
+        if (e.waitlist.contains(id)) return "Waitlist #" + (e.waitlist.indexOf(id) + 1);
+        return e.isFull() ? "Full" : "Open";
+    }
+
+    /** Registration with the payment step and the waitlist. */
+    private void join(Event e) throws Exception {
+        String id = user.getId();
+        boolean pending = Event.PENDING.equals(e.registrations.get(id));
+        if (pending || (!e.isFull() && !e.registrations.containsKey(id))) {
+            String question = e.price == 0 ? "Register for " + e.title + "?"
+                    : "Pay " + e.price + " birr (simulated) for " + e.title + "?";
+            if (!Ui.confirm(this, question)) return;
             data.register(e, user);
             JOptionPane.showMessageDialog(this, "You are registered!");
+        } else if (e.registrations.containsKey(id)) {
+            throw new IllegalArgumentException("Already registered.");
+        } else if (e.price == 0) {
+            if (Ui.confirm(this, "The event is full. Join the waitlist?")) data.joinWaitlist(e, user);
+        } else {
+            boolean waiting = e.waitlist.contains(id);
+            Object[] choices = {"Pay priority: " + (e.price + e.priorityFee) + " birr",
+                    waiting ? "Keep waiting" : "Join waitlist (free)", "Close"};
+            int picked = JOptionPane.showOptionDialog(this, "The event is full.", "Waitlist",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, choices, "Close");
+            if (picked == 0) {
+                data.payPriority(e, user);
+                JOptionPane.showMessageDialog(this, "Priority paid. You are registered!");
+            } else if (picked == 1 && !waiting) {
+                data.joinWaitlist(e, user);
+            }
         }
     }
 

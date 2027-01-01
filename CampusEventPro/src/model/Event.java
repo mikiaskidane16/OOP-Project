@@ -1,5 +1,6 @@
 package model;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 
 public class Event {
@@ -20,5 +21,13 @@ public class Event {
         this.capacity = capacity;
         this.organizerId = organizerId;
     }
+    /** Ticket price and extra priority fee in birr. Price 0 means free. */
+    public int price, priorityFee;
+    public final ArrayList<String> waitlist = new ArrayList<>();
+    /** Students who paid the priority fee; they cannot be displaced. */
+    public final ArrayList<String> priority = new ArrayList<>();
+    public static final String PENDING = "PENDING";
+
+    public boolean isFull() { return registrations.size() >= capacity; }
     public String seats() { return registrations.size() + "/" + capacity; }
 }
